@@ -1,4 +1,4 @@
-/*RR/RD and CIs*/
+/* Estimation of weighted cumulative risks, risk ratios (RRs), risk differences (RDs), and their associated 95% confidence intervals (CIs) */
 
 %macro km(indata=,outdata=,timelist=);
 ods html close;
@@ -9,12 +9,16 @@ strata exposure /test=logrank;
 weight psweight;
 run;
 
+/* Step 1: Estimate weighted survival probabilities using the Kaplan-Meier method. */
+
 proc lifetest data=&indata method=km plots=none timelist=&timelist;
 time time*event(0);
 strata exposure /test=logrank;
 weight psweight;
 ods output ProductLimitEstimates=p1;
 run;
+
+/* Step 2: Calculate cumulative risks and their 95% CIs */
 
 data r1;
 set t1;
@@ -29,6 +33,8 @@ set p1;
 rename failed=event;
 run;
 
+/* Step 3: Calculate RRs and RDs */
+
 data risk;
 merge r1(where=(exposure=0) rename=(risk=risk0 time=time0 lcl=lcl0 ucl=ucl0)) r1(where=(exposure=1) rename=(risk=risk1 time=time1 lcl=lcl1 ucl=ucl1))
       p2(keep=exposure censor event where=(exposure=0) rename=(event=event0)) p2(keep=exposure censor event where=(exposure=1) rename=(event=event1));
@@ -37,14 +43,18 @@ ratio=risk1/risk0;
 difference=risk1-risk0;
 run;
 
+/* Step 4: Generate bootstrap samples */
+
 %let NumSamples = 500; 
 proc surveyselect data=&indata NOPRINT seed=1234
      out=BootSSFreq(rename=(Replicate=SampleID))
      method=urs              /* resample with replacement */
      samprate=1              /* each bootstrap sample has N observations */
-     OUTHITS                /*  option to suppress the frequency var */
+     OUTHITS                 /* option to suppress the frequency var */
      reps=&NumSamples;       /* generate NumSamples bootstrap resamples */
 run;
+
+/* Step 5: Estimate weighted cumulative risks within each bootstrap sample */
 
 proc lifetest data=BootSSFreq outsurv=bt1 cs=none conftype=linear method=km plots=none notable timelist=&timelist reduceout;
 time time*event(0);
@@ -63,6 +73,8 @@ by SampleID exposure;
 risk=(1-survival)*1000;
 run;
 
+/* Step 6: Calculate RRs and RDs within each bootstrap sample */
+
 data br;
 merge bt3(where=(exposure=0) rename=(risk=risk0 time=time0)) bt3(where=(exposure=1) rename=(risk=risk1 time=time1));
 by SampleID _censor_;
@@ -70,21 +82,25 @@ ratio=risk1/risk0;
 difference=risk1-risk0;
 run;
 
+/* Step 7: Estimate 95% CIs for RRs and RDs */
+
 proc univariate data=br noprint;
    var ratio;
    output out=ci_ratio pctlpre =CI95_
-          pctlpts =2.5  97.5       /* compute 95% bootstrap confidence interval */
+          pctlpts =2.5  97.5       /* compute 95% bootstrap CI */
           pctlname=Lower Upper;
 run;
 
 proc univariate data=br noprint;
    var difference;
    output out=ci_difference pctlpre =CI95_
-          pctlpts =2.5  97.5       /* compute 95% bootstrap confidence interval */
+          pctlpts =2.5  97.5       /* compute 95% bootstrap CI */
           pctlname=Lower Upper;
 run;
 ods listing close;
 ods html;
+
+/* Step 8: Combine point estimates and confidence limits */
 
 data ci_ratio;
 set ci_ratio;
@@ -95,6 +111,8 @@ data ci_difference;
 set ci_difference;
 censor=0;
 run;
+
+/* Step 9: Format and output the results */
 
 data &outdata;
 merge risk ci_ratio ci_difference;
