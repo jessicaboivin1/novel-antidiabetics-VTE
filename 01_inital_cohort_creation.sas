@@ -1,4 +1,7 @@
-/*Creating the cohort*/
+/* Initial steps of cohort construction */
+
+/* Step 1: Identify patients in CPRD GOLD */
+
 data patient;
 set ad24raw.patient1;
 if reggap > 30 then crd=crd;
@@ -22,9 +25,13 @@ run;
 
 /*n=585,534*/
 
+/* Step 2: Identify patients in CPRD Aurum */
+
 data aupt;
 set auad24r1.patient1 auad24r2.patient1 auad24r3.patient1;
 run;
+
+/* Combine practice records and exclude specified practices. */
 
 data aupr;
 set auad24r1.practice1 auad24r2.practice1 auad24r3.practice1;
@@ -41,6 +48,8 @@ where p.practice=pr.practice and acceptable=1 and male ne .
 order by id;
 quit;
 
+/* Step 3: Restrict to patients eligible for data linkage */
+
 proc sql;
 create table lpt_gold as
 select p.*
@@ -55,7 +64,7 @@ where p.id=h.patid and h.hes_apc_e=1 and h.ons_death_e=1 and h.lsoa_e=1
 order by id;
 quit;
 
-/*First DPP-4/GLP-1*/
+/* Step 4: Identify patients prescribed GLP-1 RAs or DPP-4 inhibitors */
 
 proc sql;
 create table anti_gold as
